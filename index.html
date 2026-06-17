@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="呼吸タイマー">
+<meta name="theme-color" content="#0f1726">
+<title>ストレッチ呼吸タイマー</title>
+<style>
+  :root {
+    --inhale: #4c8dff;
+    --hold:   #ffb648;
+    --exhale: #45c98a;
+    --bg:     #0f1726;
+    --panel:  #18233a;
+    --text:   #eef3ff;
+    --muted:  #8ea2c4;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100%;
+    padding: 20px;
+    gap: 18px;
+  }
+  h1 { font-size: 1.25rem; font-weight: 700; margin: 4px 0 0; letter-spacing: .02em; }
+  .sub { color: var(--muted); font-size: .85rem; margin-top: -10px; }
+
+  /* パターン選択 */
+  .patterns { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; }
+  .patterns .row { display: flex; gap: 8px; }
+  .pat-btn {
+    flex: 1; padding: 12px 8px; border: 1.5px solid #2c3a59; border-radius: 12px;
+    background: var(--panel); color: var(--text); cursor: pointer;
+    font-size: .82rem; line-height: 1.35; transition: .15s; text-align: center;
+  }
+  .pat-btn b { display: block; font-size: .95rem; margin-bottom: 3px; }
+  .pat-btn small { color: var(--muted); font-size: .72rem; }
+  .pat-btn.active { border-color: var(--inhale); background: #21345c; box-shadow: 0 0 0 2px rgba(76,141,255,.25); }
+
+  /* 円形ビジュアル */
+  .stage { position: relative; width: 280px; height: 280px; margin: 4px 0; }
+  svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: #243150; stroke-width: 14; }
+  .ring-fg { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke .3s; }
+  .center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+  }
+  .phase-label { font-size: 2.2rem; font-weight: 800; }
+  .count-num { font-size: 3.4rem; font-weight: 800; line-height: 1; margin-top: 2px; }
+  .cycle-info { color: var(--muted); font-size: .9rem; margin-top: 8px; }
+
+  /* コントロール */
+  .controls { display: flex; gap: 12px; width: 100%; max-width: 420px; }
+  button.main {
+    flex: 1; padding: 16px; border: none; border-radius: 14px; cursor: pointer;
+    font-size: 1.05rem; font-weight: 700; color: #fff;
+  }
+  .start { background: var(--exhale); }
+  .stop  { background: #e0556b; }
+  .reset { background: #33425f; }
+
+  .opts { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
+          color: var(--muted); font-size: .85rem; max-width: 420px; }
+  .opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .hint { color: var(--muted); font-size: .78rem; text-align: center; max-width: 420px; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <h1>ストレッチ呼吸タイマー</h1>
+  <div class="sub">10秒 吸う → 10秒 止める → 10秒 吐く</div>
+
+  <div class="patterns">
+    <div class="row">
+      <button class="pat-btn active" data-pattern="word">
+        <b>① 言葉の繰り返し</b>
+        <small>吸って、吸って、吸って…</small>
+      </button>
+      <button class="pat-btn" data-pattern="beep">
+        <b>② 効果音</b>
+        <small>吸って、ピッ、ピッ…</small>
+      </button>
+    </div>
+    <div class="row">
+      <button class="pat-btn" data-pattern="count">
+        <b>③ 数字カウント</b>
+        <small>吸って、1、2、3…</small>
+      </button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <svg viewBox="0 0 100 100">
+      <circle class="ring-bg" cx="50" cy="50" r="44"></circle>
+      <circle class="ring-fg" cx="50" cy="50" r="44" id="ring"></circle>
+    </svg>
+    <div class="center">
+      <div class="phase-label" id="phaseLabel">準備</div>
+      <div class="count-num" id="countNum">–</div>
+    </div>
+  </div>
+  <div class="cycle-info" id="cycleInfo">サイクル: 0</div>
+
+  <div class="controls">
+    <button class="main start" id="startBtn">スタート</button>
+    <button class="main reset" id="resetBtn">リセット</button>
+  </div>
+
+  <div class="opts">
+    <label><input type="checkbox" id="optVoice" checked> 音声ガイド</label>
+    <label><input type="checkbox" id="optBeep" checked> ビープ音</label>
+    <label>1フェーズの秒数:
+      <select id="optDur">
+        <option value="10" selected>10秒</option>
+        <option value="5">5秒</option>
+        <option value="7">7秒</option>
+        <option value="15">15秒</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="hint">
+    ※ スマホはマナーモードを解除してください。最初の「スタート」で音声が有効になります。<br>
+    音声ガイドには端末の日本語音声を使用します。
+  </div>
+
+<script>
+(function () {
+  // ---- 設定 ----
+  const PHASES = [
+    { key: "inhale", label: "吸って", say: "吸って",   color: getCSS("--inhale") },
+    { key: "hold",   label: "止めて", say: "止めて",   color: getCSS("--hold")   },
+    { key: "exhale", label: "吐いて", say: "はいて",   color: getCSS("--exhale") }, // 「ついて」と読まれないよう読みを指定
+  ];
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  let pattern = "word";
+  let phaseDur = 10;        // 1フェーズの秒数
+  let running = false;
+  let timer = null;
+  let elapsed = 0;          // サイクル開始からの経過秒
+  let cycleCount = 0;
+  let useVoice = true;
+  let useBeep = true;
+
+  // ---- 要素 ----
+  const ring       = document.getElementById("ring");
+  const phaseLabel = document.getElementById("phaseLabel");
+  const countNum   = document.getElementById("countNum");
+  const cycleInfo  = document.getElementById("cycleInfo");
+  const startBtn   = document.getElementById("startBtn");
+  const resetBtn   = document.getElementById("resetBtn");
+  const RING_LEN   = 2 * Math.PI * 44;
+  ring.style.strokeDasharray = RING_LEN;
+  ring.style.strokeDashoffset = RING_LEN;
+
+  // ---- パターン選択 ----
+  document.querySelectorAll(".pat-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".pat-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      pattern = btn.dataset.pattern;
+    });
+  });
+  document.getElementById("optVoice").addEventListener("change", e => useVoice = e.target.checked);
+  document.getElementById("optBeep").addEventListener("change", e => useBeep = e.target.checked);
+  document.getElementById("optDur").addEventListener("change", e => {
+    phaseDur = parseInt(e.target.value, 10);
+    if (!running) resetUI();
+  });
+
+  // ---- 音声 ----
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function beep(freq = 880, dur = 0.12) {
+    if (!useBeep || !audioCtx) return;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = "sine";
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + dur + 0.02);
+  }
+
+  let jaVoice = null;
+  function pickVoice() {
+    const voices = speechSynthesis.getVoices();
+    jaVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ja")) || null;
+  }
+  if ("speechSynthesis" in window) {
+    pickVoice();
+    speechSynthesis.onvoiceschanged = pickVoice;
+  }
+  function say(text, rate = 1.3, queue = false) {
+    if (!useVoice || !("speechSynthesis" in window)) return;
+    // 前のセリフが残っていると遅れて溜まるので、毎回キャンセルしてから発声
+    // （queue=true のときは直前の発声に続けて読む＝同じ秒内で連続発声用）
+    if (!queue) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ja-JP";
+    u.rate = rate;
+    u.pitch = 1.0;
+    if (jaVoice) u.voice = jaVoice;
+    speechSynthesis.speak(u);
+  }
+  function stopSpeak(){ if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+
+  // ---- メインループ（1秒ごと）----
+  function tick() {
+    const total = phaseDur * 3;
+    const phaseIndex = Math.floor(elapsed / phaseDur);   // 0,1,2
+    const local = elapsed % phaseDur;                    // フェーズ内の秒 0..phaseDur-1
+    const phase = PHASES[phaseIndex];
+
+    // 表示更新
+    ring.style.stroke = phase.color;
+    phaseLabel.textContent = phase.label;
+    phaseLabel.style.color = phase.color;
+    countNum.textContent = (phaseDur - local);
+    const ratio = local / phaseDur;
+    ring.style.strokeDashoffset = RING_LEN * (1 - ratio);
+
+    // 音声ガイド
+    playGuide(phase, local);
+
+    elapsed++;
+    if (elapsed >= total) {
+      elapsed = 0;
+      cycleCount++;
+      cycleInfo.textContent = "サイクル: " + cycleCount;
+    }
+  }
+
+  function playGuide(phase, local) {
+    if (pattern === "word") {
+      // ①「吸って、吸って、吸って…」1秒ごとに1回（10秒で10回）
+      say(phase.say);
+    } else if (pattern === "beep") {
+      // ②「吸って、ピッ、ピッ…」先頭で言葉、毎秒「ピッ」を1回
+      if (local === 0) say(phase.say);
+      beep(880, 0.08);
+    } else if (pattern === "count") {
+      // ③「吸って、1、2、…、10」先頭で言葉のあとに1、以降1秒ごとに数字（10まで）
+      if (local === 0) {
+        say(phase.say);             // まず言葉
+        say("1", 1.25, true);       // 同じ秒内で「1」を続けて
+      } else {
+        say(String(local + 1), 1.25); // 2,3,…,10
+      }
+    }
+  }
+
+  // ---- 制御 ----
+  function start() {
+    ensureAudio();
+    // iOS等で音声を起こすためのダミー発話
+    if (useVoice && "speechSynthesis" in window) { say(" ", 1); stopSpeak(); }
+    running = true;
+    startBtn.textContent = "ストップ";
+    startBtn.classList.remove("start");
+    startBtn.classList.add("stop");
+    tick();                       // すぐ1回
+    timer = setInterval(tick, 1000);
+  }
+  function stop() {
+    running = false;
+    clearInterval(timer);
+    timer = null;
+    stopSpeak();
+    startBtn.textContent = "スタート";
+    startBtn.classList.add("start");
+    startBtn.classList.remove("stop");
+  }
+  function resetUI() {
+    elapsed = 0; cycleCount = 0;
+    cycleInfo.textContent = "サイクル: 0";
+    phaseLabel.textContent = "準備"; phaseLabel.style.color = "var(--text)";
+    countNum.textContent = "–";
+    ring.style.strokeDashoffset = RING_LEN;
+    ring.style.stroke = PHASES[0].color;
+  }
+
+  startBtn.addEventListener("click", () => running ? stop() : start());
+  resetBtn.addEventListener("click", () => { stop(); resetUI(); });
+
+  resetUI();
+})();
+</script>
+</body>
+</html>
